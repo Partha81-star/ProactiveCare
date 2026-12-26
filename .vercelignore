@@ -1,0 +1,17 @@
+**/.venv
+**/venv
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/__pycache__
+**/.pytest_cache
+**/*.log
+.runtime
+.smoke-*
+ai_notification_service
+scripts

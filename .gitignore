@@ -30,3 +30,6 @@ __pycache__/
 
 # Pytest
 .pytest_cache/
+
+# Vercel
+.vercel/
