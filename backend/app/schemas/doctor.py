@@ -40,6 +40,7 @@ class DoctorUpdate(BaseModel):
 
 class DoctorOut(DoctorBase):
     id: int
+    has_login: bool = False
 
     class Config:
         # Allows Pydantic to read data directly from SQLAlchemy model objects
