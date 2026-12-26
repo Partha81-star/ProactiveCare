@@ -25,7 +25,7 @@ from app.models.patient import Patient
 from app.models.voice import BookingReceipt
 from app.routers.auth import (_get_current_user, hash_password, public_user, resolve_user,
                               start_session, staff_users)
-from app.websocket import appointment_event, manager
+from app.websocket import announce, appointment_event
 
 router = APIRouter(prefix='/portal', tags=['Patient & Doctor Portal'])
 MAX_UPCOMING_PER_PATIENT = 5
@@ -94,8 +94,8 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, 'An account already exists for this email. Please sign in instead.')
-    manager.publish({'type': 'patient.registered', 'patient_id': patient.id,
-                     'message': f'{patient.name} created a patient account'})
+    announce(db, {'type': 'patient.registered', 'patient_id': patient.id,
+                  'message': f'{patient.name} created a patient account'})
     return {'user': public_user(resolve_user(db, email)), 'token': start_session(db, email)}
 
 
@@ -187,7 +187,7 @@ def book_for_self(body: PortalBooking, user: dict = Depends(require_patient), db
         db.rollback()
         raise HTTPException(409, 'Someone just booked that slot. Please pick another time.')
     db.refresh(appointment)
-    manager.publish(appointment_event('appointment.created', appointment))
+    announce(db, appointment_event('appointment.created', appointment))
     return serialize(appointment, include_patient=False)
 
 
@@ -236,7 +236,7 @@ def update_own(appointment_id: int, body: PortalUpdate, user: dict = Depends(_ge
         db.rollback()
         raise HTTPException(409, 'That slot was just taken. Please pick another time.')
     db.refresh(appointment)
-    manager.publish(appointment_event('appointment.updated', appointment, message))
+    announce(db, appointment_event('appointment.updated', appointment, message))
     return serialize(appointment, include_patient=role == 'doctor')
 
 
@@ -251,6 +251,6 @@ def set_availability(body: AvailabilityUpdate, user: dict = Depends(require_doct
         raise HTTPException(404, 'Doctor profile not found')
     doctor.availability = body.availability
     db.commit()
-    manager.publish({'type': 'doctor.updated', 'doctor_id': doctor.id, 'date': None,
-                     'message': f'{doctor.name} is now {body.availability}'})
+    announce(db, {'type': 'doctor.updated', 'doctor_id': doctor.id, 'date': None,
+                  'message': f'{doctor.name} is now {body.availability}'})
     return {'id': doctor.id, 'availability': doctor.availability}

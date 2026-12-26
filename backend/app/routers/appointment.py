@@ -13,7 +13,7 @@ from typing import List
 from app.database import get_db
 from app.schemas.appointment import AppointmentCreate, AppointmentUpdate, AppointmentOut
 from app.crud import appointment as appointment_crud
-from app.websocket import appointment_event, manager
+from app.websocket import announce, appointment_event
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/appointments", tags=["Appointments"])
 @router.post("/", response_model=AppointmentOut)
 async def create_appointment(appointment: AppointmentCreate, db: Session = Depends(get_db)):
     db_appt = appointment_crud.create_appointment(db, appointment)
-    await manager.broadcast(appointment_event('appointment.created', db_appt))
+    announce(db, appointment_event('appointment.created', db_appt))
     return db_appt
 
 
@@ -56,7 +56,7 @@ async def update_appointment(appointment_id: int, appointment: AppointmentUpdate
     db_appointment = appointment_crud.update_appointment(db, appointment_id, appointment)
     if db_appointment is None:
         raise HTTPException(status_code=404, detail="Appointment not found")
-    await manager.broadcast(appointment_event('appointment.updated', db_appointment))
+    announce(db, appointment_event('appointment.updated', db_appointment))
     return db_appointment
 
 
@@ -67,5 +67,5 @@ async def delete_appointment(appointment_id: int, db: Session = Depends(get_db))
         raise HTTPException(status_code=404, detail="Appointment not found")
     event = appointment_event('appointment.deleted', existing)
     appointment_crud.delete_appointment(db, appointment_id)
-    await manager.broadcast(event)
+    announce(db, event)
     return {"message": f"Appointment {appointment_id} deleted successfully"}

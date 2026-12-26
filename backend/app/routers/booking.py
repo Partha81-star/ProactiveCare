@@ -12,7 +12,7 @@ from app.booking import BookingRequest, book, match_doctor, now_local, validate_
 from app.models.voice import VoiceSession
 from app.models.doctor import Doctor
 from app.schemas.appointment import AppointmentOut
-from app.websocket import appointment_event, manager
+from app.websocket import announce, appointment_event
 
 
 def service_auth(x_service_token: str = Header(default='')):
@@ -32,14 +32,14 @@ from app.routers.auth import require_staff
 @router.post('/bookings/web', response_model=AppointmentOut, dependencies=[Depends(require_staff)])
 async def web_booking(payload: BookingRequest, db: Session = Depends(get_db)):
     appointment = book(db, payload)
-    await manager.broadcast(appointment_event('appointment.created', appointment))
+    announce(db, appointment_event('appointment.created', appointment))
     return appointment
 
 
 @router.post('/bookings', response_model=AppointmentOut, dependencies=[Depends(service_auth)])
 async def create_booking(payload: BookingRequest, db: Session = Depends(get_db)):
     appointment = book(db, payload)
-    await manager.broadcast(appointment_event('appointment.created', appointment))
+    announce(db, appointment_event('appointment.created', appointment))
     return appointment
 
 
@@ -161,7 +161,7 @@ async def voice_turn(payload: Turn, db: Session = Depends(get_db)):
                 data['appointment_id'] = appointment_id
                 reply = f"Your appointment with {data['doctor']} on {data['date']} at {data['time'][:5]} is booked. Your reference is {appointment_id}. Thank you."
                 ended = True
-                await manager.broadcast(appointment_event('appointment.created', appointment, f"{appointment.patient.name} booked {appointment.doctor.name} by phone"))
+                announce(db, appointment_event('appointment.created', appointment, f"{appointment.patient.name} booked {appointment.doctor.name} by phone"))
             except HTTPException as exc:
                 data.pop('time', None)
                 reply = f'I could not book that appointment. {exc.detail} What other time would you prefer?'

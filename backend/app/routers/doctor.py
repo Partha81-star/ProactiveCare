@@ -16,7 +16,7 @@ from app.models.account import Account
 from app.models.staff_session import StaffSession
 from app.routers.auth import hash_password, require_admin, staff_users
 from app.schemas.doctor import DoctorCreate, DoctorOut, DoctorUpdate
-from app.websocket import manager
+from app.websocket import announce
 
 router = APIRouter(prefix="/doctors", tags=["Doctors"])
 
@@ -26,14 +26,14 @@ def with_login(db, doctors):
     return [DoctorOut.model_validate(d).model_copy(update={'has_login': d.id in linked}) for d in doctors]
 
 
-def announce(doctor, message):
-    manager.publish({'type': 'doctor.updated', 'doctor_id': doctor.id, 'date': None, 'message': message})
+def announce_doctor(db, doctor, message):
+    announce(db, {'type': 'doctor.updated', 'doctor_id': doctor.id, 'date': None, 'message': message})
 
 
 @router.post("/", response_model=DoctorOut)
 def create_doctor(doctor: DoctorCreate, db: Session = Depends(get_db)):
     created = doctor_crud.create_doctor(db, doctor)
-    announce(created, f'{created.name} joined {created.department}')
+    announce_doctor(db, created, f'{created.name} joined {created.department}')
     return created
 
 
@@ -62,7 +62,7 @@ def update_doctor(doctor_id: int, doctor: DoctorUpdate, db: Session = Depends(ge
             db.query(StaffSession).filter(StaffSession.email == account.email).delete()
         account.email, account.name = db_doctor.email.lower(), db_doctor.name
         db.commit()
-    announce(db_doctor, f'{db_doctor.name} profile updated ({db_doctor.availability or "On Duty"})')
+    announce_doctor(db, db_doctor, f'{db_doctor.name} profile updated ({db_doctor.availability or "On Duty"})')
     return with_login(db, [db_doctor])[0]
 
 
@@ -79,7 +79,7 @@ def delete_doctor(doctor_id: int, db: Session = Depends(get_db)):
         db.delete(account)
     name = db_doctor.name
     doctor_crud.delete_doctor(db, doctor_id)
-    manager.publish({'type': 'doctor.updated', 'doctor_id': doctor_id, 'date': None, 'message': f'{name} was removed'})
+    announce(db, {'type': 'doctor.updated', 'doctor_id': doctor_id, 'date': None, 'message': f'{name} was removed'})
     return {"message": f"Doctor {doctor_id} deleted successfully"}
 
 

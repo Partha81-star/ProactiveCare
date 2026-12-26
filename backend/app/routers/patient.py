@@ -13,7 +13,7 @@ from app.schemas.patient import PatientCreate, PatientUpdate, PatientOut
 from app.crud import patient as patient_crud
 from app.models.account import Account
 from app.models.staff_session import StaffSession
-from app.websocket import manager
+from app.websocket import announce
 
 router = APIRouter(prefix="/patients", tags=["Patients"])
 
@@ -21,8 +21,8 @@ router = APIRouter(prefix="/patients", tags=["Patients"])
 @router.post("/", response_model=PatientOut)
 def create_patient(patient: PatientCreate, db: Session = Depends(get_db)):
     created = patient_crud.create_patient(db, patient)
-    manager.publish({'type': 'patient.created', 'patient_id': created.id,
-                     'message': f'{created.name} registered as a patient'})
+    announce(db, {'type': 'patient.created', 'patient_id': created.id,
+                  'message': f'{created.name} registered as a patient'})
     return created
 
 
