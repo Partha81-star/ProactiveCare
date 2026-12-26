@@ -1,6 +1,6 @@
-# MediConnect AI (Frontend)
+# Proactive Care (Frontend)
 
-React + Vite frontend for the MediConnect AI dashboard.
+React + Vite frontend for the Proactive Care dashboard.
 
 ## Getting started
 - cd mediconnect-ai

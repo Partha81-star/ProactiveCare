@@ -163,7 +163,7 @@ const PatientPortal = () => {
             <RiHospitalLine className="text-white" />
           </div>
           <div className="leading-tight">
-            <p className="text-slate-800 font-bold text-sm">MediConnect</p>
+            <p className="text-slate-800 font-bold text-sm">Proactive Care</p>
             <p className="text-slate-500 text-[10.5px]">Patient portal</p>
           </div>
           <LiveBadge />

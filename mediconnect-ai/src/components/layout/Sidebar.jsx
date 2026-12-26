@@ -53,7 +53,7 @@ const Sidebar = ({ isOpen, onClose }) => {
               <RiHospitalLine className="text-white text-lg" />
             </div>
             <div>
-              <p className="text-slate-800 font-bold text-sm leading-tight">MediConnect</p>
+              <p className="text-slate-800 font-bold text-sm leading-tight">Proactive Care</p>
               <p className="text-blue-600 text-[10.5px] font-semibold tracking-wider">AI SYSTEM</p>
             </div>
           </div>

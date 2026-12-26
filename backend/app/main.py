@@ -50,7 +50,7 @@ if os.getenv('SEED_DEMO_DOCTORS') == '1':
     seed_demo_doctors()
 
 app = FastAPI(
-    title="MediConnect AI – Backend",
+    title="Proactive Care – Backend",
     description="Patients, doctors, appointments, staff/doctor/patient portals and real-time updates",
     version="2.0.0",
 )
@@ -137,4 +137,4 @@ else:
     @app.get("/")
     def root():
         """Health check — confirms the backend is running."""
-        return {"message": "MediConnect AI backend is running", "docs": "/docs", "version": "2.0.0"}
+        return {"message": "Proactive Care backend is running", "docs": "/docs", "version": "2.0.0"}

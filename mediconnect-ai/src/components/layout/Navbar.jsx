@@ -68,7 +68,7 @@ const Navbar = ({ onMenuClick }) => {
           <span className="text-white font-black text-xs">M+</span>
         </div>
         <div className="leading-tight">
-          <p className="text-slate-800 font-bold text-sm">MediConnect AI</p>
+          <p className="text-slate-800 font-bold text-sm">Proactive Care</p>
           <p className="text-slate-500 text-[10.5px] font-medium tracking-wide">Intelligent Hospital System</p>
         </div>
       </div>

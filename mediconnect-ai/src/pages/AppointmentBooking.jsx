@@ -666,7 +666,7 @@ const AppointmentBooking = () => {
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-white font-bold text-lg tracking-wide">MediConnect Online Receptionist</h3>
+              <h3 className="text-white font-bold text-lg tracking-wide">Proactive Care Online Receptionist</h3>
               <p className="text-[11px] uppercase tracking-widest text-slate-400 font-bold">
                 {callState === 'idle' && 'Ready to connect over the internet'}
                 {callState === 'dialing' && 'Ringing... Connecting local server'}

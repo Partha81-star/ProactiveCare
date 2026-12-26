@@ -10,7 +10,7 @@ const Settings = () => {
 
   // Form states
   const [generalForm, setGeneralForm] = useState({
-    hospitalName: 'MediConnect AI General Hospital',
+    hospitalName: 'Proactive Care General Hospital',
     timezone: 'Asia/Kolkata (GMT+05:30)',
     contactEmail: 'admin@mediconnect.ai',
     contactPhone: '+91 98000 11000',

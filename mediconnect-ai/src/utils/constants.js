@@ -1,5 +1,5 @@
 // ─── App Info ────────────────────────────────────────────────────────────────
-export const APP_NAME = 'MediConnect AI';
+export const APP_NAME = 'Proactive Care';
 export const APP_VERSION = '1.0.0';
 
 // ─── User Roles ──────────────────────────────────────────────────────────────

@@ -200,7 +200,7 @@ async def voice_turn(payload: Turn, db: Session = Depends(get_db)):
             data['awaiting'] = missing
             reply = PROMPTS[missing]
             if payload.step == 0:
-                reply = 'Hello, I am the automated MediConnect appointment receptionist. ' + reply
+                reply = 'Hello, I am the automated Proactive Care appointment receptionist. ' + reply
         else:
             data['awaiting'] = 'confirm'
             reply = f"Please confirm: {data['patient_name']}, with {data['doctor']}, on {data['date']} at {data['time'][:5]}. Say yes to book, or no to change the details."

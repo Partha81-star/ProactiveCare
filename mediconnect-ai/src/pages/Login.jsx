@@ -80,7 +80,7 @@ const Login = () => {
             <RiHospitalLine className="text-white text-xl" />
           </div>
           <div>
-            <p className="text-white font-bold text-lg leading-tight">MediConnect AI</p>
+            <p className="text-white font-bold text-lg leading-tight">Proactive Care</p>
             <p className="text-slate-400 text-xs tracking-wider">HOSPITAL SYSTEM</p>
           </div>
         </div>
@@ -144,7 +144,7 @@ const Login = () => {
               <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
                 <RiHospitalLine className="text-white text-base" />
               </div>
-              <span className="font-bold text-slate-800 text-sm">MediConnect AI</span>
+              <span className="font-bold text-slate-800 text-sm">Proactive Care</span>
             </div>
             <h2 className="text-xl font-bold text-slate-800">Sign in to your account</h2>
             <p className="text-slate-500 text-xs mt-1">Staff, doctors and patients sign in here with their email and password.</p>
@@ -253,7 +253,7 @@ const Login = () => {
 
           {/* Rights Footer */}
           <p className="text-center text-slate-400 text-[11px]">
-            © {new Date().getFullYear()} MediConnect AI. All rights reserved.
+            © {new Date().getFullYear()} Proactive Care. All rights reserved.
           </p>
         </div>
       </div>
