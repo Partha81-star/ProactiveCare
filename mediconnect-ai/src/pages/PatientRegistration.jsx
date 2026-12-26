@@ -2,6 +2,8 @@ import { bookPatientAppointment } from '../services/appointmentService';
 import { useCallback, useState, useEffect } from 'react';
 import { getAllPatients } from '../services/patientService';
 import { getAllDoctors } from '../services/doctorService';
+import SlotPicker from '../components/booking/SlotPicker';
+import { localDateString, newRequestKey } from '../utils/format';
 import {
   RiUserLine, RiUserHeartLine, RiPhoneLine, RiMailLine,
   RiMapPinLine, RiVirusLine, RiStethoscopeLine, RiCalendarLine,
@@ -112,9 +114,11 @@ const PatientRegistration = () => {
     try {
       await bookPatientAppointment({
         patient_name: `${form.firstName} ${form.lastName}`,
-        email: form.email || null, phone: form.phone, doctor: form.doctorAssigned,
+        email: form.email || null, phone: form.phone.replace(/[\s()-]/g, ''), doctor: form.doctorAssigned,
         appointment_time: `${form.appointmentDate}T${form.appointmentTime}:00`,
-        notes: form.disease, confirmed: true, idempotency_key: crypto.randomUUID()
+        notes: [form.disease, form.age && `Age ${form.age}`, form.gender, form.preferredLanguage && `Prefers ${form.preferredLanguage}`]
+          .filter(Boolean).join(' · '),
+        confirmed: true, idempotency_key: newRequestKey()
       });
       showToast('success', `Patient ${form.firstName} ${form.lastName} registered and appointment created!`);
       setForm(INITIAL);
@@ -143,7 +147,7 @@ const PatientRegistration = () => {
         <div className="flex gap-3">
           {[
             { label: 'Total Registered', value: patients.length, color: 'text-blue-600' },
-            { label: 'Active Today',     value: patients.length,                      color: 'text-green-600' },
+            { label: 'Doctors On Duty',  value: doctorsList.filter(d => (d.availability || 'On Duty') === 'On Duty').length, color: 'text-green-600' },
           ].map(({ label, value, color }) => (
             <div key={label} className="bg-white border border-slate-200 rounded-lg px-4 py-1.5 text-center shadow-xs">
               <p className={`text-lg font-bold leading-none ${color}`}>{value}</p>
@@ -215,20 +219,23 @@ const PatientRegistration = () => {
                 </IconSelect>
               </Field>
               <Field label="Doctor Assigned" required>
-                <IconSelect icon={RiStethoscopeLine} value={form.doctorAssigned} onChange={set('doctorAssigned')}>
+                <IconSelect icon={RiStethoscopeLine} value={form.doctorAssigned}
+                  onChange={e => setForm(f => ({ ...f, doctorAssigned: e.target.value, appointmentTime: '' }))}>
                   <option value="">Select doctor</option>
-                  {doctorsList.map(d => <option key={d.name} value={d.name}>{d.name} – {d.department}</option>)}
+                  {doctorsList.map(d => <option key={d.id} value={d.name}>{d.name} – {d.department} ({d.availability || 'On Duty'})</option>)}
                 </IconSelect>
               </Field>
               <Field label="Appointment Date" required>
-                <IconInput icon={RiCalendarLine} type="date" value={form.appointmentDate} onChange={set('appointmentDate')}
-                  min={new Date().toISOString().split('T')[0]} />
-              </Field>
-              <Field label="Appointment Time" required>
-                <input type="time" step="1800" min="09:00" max="16:30" required value={form.appointmentTime}
-                  onChange={set('appointmentTime')} className="w-full border border-slate-200 rounded-lg p-2" />
+                <IconInput icon={RiCalendarLine} type="date" value={form.appointmentDate}
+                  onChange={e => setForm(f => ({ ...f, appointmentDate: e.target.value, appointmentTime: '' }))}
+                  min={localDateString()} />
               </Field>
             </div>
+            <Field label="Appointment Time (live open slots)" required>
+              <SlotPicker doctorId={doctorsList.find(d => d.name === form.doctorAssigned)?.id} date={form.appointmentDate}
+                value={form.appointmentTime} onChange={time => setForm(f => ({ ...f, appointmentTime: time }))}
+                onTaken={() => showToast('error', 'That time was just booked by someone else. Pick another slot.')} />
+            </Field>
           </div>
 
           {/* Section 4 */}
