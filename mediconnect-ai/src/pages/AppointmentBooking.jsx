@@ -1,48 +1,22 @@
 import { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import { getAllAppointments, bookPatientAppointment, updateAppointment } from '../services/appointmentService';
-import { VOICE_BASE_URL, subscribeAppointments } from '../services/realtime';
+import { VOICE_BASE_URL, VOICE_ENABLED, subscribeAppointments } from '../services/realtime';
 import { getAllDoctors } from '../services/doctorService';
+import SlotPicker from '../components/booking/SlotPicker';
 import { STORAGE_KEYS } from '../utils/constants';
+import { ACTIVE_STATUSES, STATUS_STYLE, formatTime, localDateString, newRequestKey } from '../utils/format';
 import {
   RiCalendarCheckLine, RiUserHeartLine, RiStethoscopeLine,
-  RiHospitalLine, RiCalendarLine, RiTimeLine, RiFileTextLine,
-  RiAlertLine, RiSaveLine, RiRefreshLine, RiSearchLine,
-  RiArrowDownSLine, RiEyeLine, RiCloseCircleLine,
+  RiHospitalLine, RiCalendarLine, RiFileTextLine,
+  RiSaveLine, RiRefreshLine, RiSearchLine,
+  RiArrowDownSLine, RiCloseCircleLine, RiCheckLine, RiCheckDoubleLine,
   RiCheckboxCircleLine, RiFilterLine, RiErrorWarningLine,
   RiPhoneFill, RiMicFill
 } from 'react-icons/ri';
 
-const to24Hour = (value) => {
-  const [clock, period] = value.split(' ');
-  const [hours, minutes] = clock.split(':').map(Number);
-  return `${String(hours % 12 + (period === 'PM' ? 12 : 0)).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
-};
+const STATUS_FILTERS = ['All', 'Scheduled', 'Confirmed', 'Rescheduled', 'Completed', 'Cancelled'];
 
-const TIME_SLOTS = ['09:00 AM','09:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM',
-                     '12:00 PM','02:00 PM','02:30 PM','03:00 PM','03:30 PM','04:00 PM','04:30 PM'];
-
-const PRIORITIES = [
-  { value: 'Low',      color: 'text-slate-600 bg-slate-50 border-slate-200' },
-  { value: 'Medium',   color: 'text-blue-700 bg-blue-50 border-blue-200' },
-  { value: 'High',     color: 'text-amber-700 bg-amber-50 border-amber-200' },
-  { value: 'Critical', color: 'text-red-700 bg-red-50 border-red-200' },
-];
-
-const STATUS_STYLE = {
-  Confirmed:  'bg-green-50 text-green-700 border-green-200',
-  Pending:    'bg-amber-50 text-amber-700 border-amber-200',
-  Cancelled:  'bg-red-50 text-red-700 border-red-200',
-  Completed:  'bg-slate-100 text-slate-600 border-slate-200',
-};
-
-const PRIORITY_BADGE = {
-  Low:      'bg-slate-50 text-slate-500 border-slate-200',
-  Medium:   'bg-blue-50 text-blue-700 border-blue-200',
-  High:     'bg-amber-50 text-amber-700 border-amber-200',
-  Critical: 'bg-red-50 text-red-700 border-red-200',
-};
-
-const EMPTY = { name: '', email: '', phone: '', dept: '', doctor: '', date: '', time: '', reason: '', priority: 'Medium' };
+const EMPTY = { name: '', email: '', phone: '', dept: '', doctor: '', date: '', time: '', reason: '' };
 
 const inputCls = `w-full bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 text-sm text-slate-800
   placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all`;
@@ -74,21 +48,6 @@ const StatChip = ({ label, value, color }) => (
     <p className="text-slate-400 text-[10.5px] mt-1 font-medium">{label}</p>
   </div>
 );
-
-  const formatTime = (isoString) => {
-    try {
-      const date = new Date(isoString);
-      let hours = date.getHours();
-      const minutes = date.getMinutes();
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12;
-      hours = hours ? hours : 12;
-      const minutesStr = minutes < 10 ? '0' + minutes : minutes;
-      return `${hours}:${minutesStr} ${ampm}`;
-    } catch {
-      return '10:00 AM';
-    }
-  };
 
 const AppointmentBooking = () => {
   const [form, setForm] = useState(EMPTY);
@@ -342,24 +301,17 @@ const AppointmentBooking = () => {
   const fetchAppointments = useCallback(async () => {
     try {
       const data = await getAllAppointments();
-      const mapped = data.map(apt => {
-        let dateVal = '2026-07-20';
-        if (apt.appointment_time) {
-          dateVal = apt.appointment_time.split('T')[0];
-        }
-
-        return {
-          id: `APT-${apt.id}`,
-          patient: apt.patient?.name || 'Local Caller',
-          doctor: apt.doctor?.name || 'General Practitioner',
-          dept: apt.doctor?.department || 'General',
-          date: dateVal,
-          time: apt.appointment_time ? formatTime(apt.appointment_time) : '10:00 AM',
-          reason: apt.notes || 'Booked via AI receptionist',
-          priority: 'Medium',
-          status: ['Scheduled', 'Rescheduled'].includes(apt.status) ? 'Confirmed' : (apt.status || 'Pending')
-        };
-      });
+      const mapped = data.map(apt => ({
+        dbId: apt.id,
+        id: `APT-${apt.id}`,
+        patient: apt.patient?.name || 'Unknown patient',
+        doctor: apt.doctor?.name || 'Unassigned',
+        dept: apt.doctor?.department || 'General',
+        date: apt.appointment_time.slice(0, 10),
+        time: formatTime(apt.appointment_time),
+        reason: apt.notes || '',
+        status: apt.status || 'Scheduled',
+      }));
       setAppointments(mapped);
     } catch (err) {
       console.error("Failed to load database appointments:", err);
@@ -395,29 +347,30 @@ const AppointmentBooking = () => {
   }, [doctorsList, form.dept]);
 
   const set = (k) => (e) => { bookingKey.current = null; setForm(f => ({ ...f, [k]: e.target.value })); };
-  const setDirect = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const selectedDoctorId = doctorsList.find(d => d.name === form.doctor)?.id;
 
-  const showToast = (type, msg) => { setToast({ type, msg }); setTimeout(() => setToast(null), 3000); };
+  const showToast = (type, message) => { setToast({ type, message }); setTimeout(() => setToast(null), 4000); };
 
   const handleDeptChange = (e) => {
     const d = e.target.value;
     const firstDocOfDept = doctorsList.find(doc => doc.department === d)?.name || '';
-    setForm(f => ({ ...f, dept: d, doctor: firstDocOfDept }));
+    bookingKey.current = null;
+    setForm(f => ({ ...f, dept: d, doctor: firstDocOfDept, time: '' }));
   };
 
   const handleBook = async (e) => {
     e.preventDefault();
-    const req = ['name', 'email', 'phone', 'dept', 'doctor', 'date', 'time', 'priority'];
-    if (req.some(k => !form[k])) { showToast('error', 'Please fill in all required fields.'); return; }
+    const req = ['name', 'email', 'phone', 'dept', 'doctor', 'date', 'time'];
+    if (req.some(k => !form[k])) { showToast('error', 'Please fill in all required fields and pick an open time.'); return; }
 
     if (saving) return;
     setSaving(true);
     try {
       await bookPatientAppointment({
-        patient_name: form.name, email: form.email, phone: form.phone,
-        doctor: form.doctor, appointment_time: `${form.date}T${to24Hour(form.time)}`,
+        patient_name: form.name, email: form.email, phone: form.phone.replace(/[\s()-]/g, ''),
+        doctor: form.doctor, appointment_time: `${form.date}T${form.time}:00`,
         notes: form.reason || 'Booked through web portal', confirmed: true,
-        idempotency_key: bookingKey.current || (bookingKey.current = crypto.randomUUID())
+        idempotency_key: bookingKey.current || (bookingKey.current = newRequestKey())
       });
       bookingKey.current = null;
       showToast('success', `Appointment successfully scheduled for ${form.name}.`);
@@ -433,17 +386,20 @@ const AppointmentBooking = () => {
     }
   };
 
-  const handleCancel = async (id) => {
+  const setStatus = async (apt, status) => {
     try {
-      const dbId = parseInt(id.replace('APT-', ''));
-      await updateAppointment(dbId, { status: 'Cancelled' });
-      showToast('success', `Appointment ${id} has been marked as cancelled.`);
-      setCancelTarget(null);
+      await updateAppointment(apt.dbId, { status });
+      showToast('success', `${apt.id} is now ${status.toLowerCase()}.`);
       fetchAppointments();
     } catch (err) {
-      console.error("Failed to cancel appointment:", err);
-      showToast('error', 'Failed to cancel appointment.');
+      showToast('error', err.message || `Could not mark ${apt.id} as ${status.toLowerCase()}.`);
     }
+  };
+
+  const handleCancel = async (id) => {
+    const apt = appointments.find(a => a.id === id);
+    setCancelTarget(null);
+    if (apt) await setStatus(apt, 'Cancelled');
   };
 
   const filtered = useMemo(() =>
@@ -457,8 +413,8 @@ const AppointmentBooking = () => {
 
   const counts = {
     total:     appointments.length,
-    confirmed: appointments.filter(a => a.status === 'Confirmed').length,
-    pending:   appointments.filter(a => a.status === 'Pending').length,
+    active:    appointments.filter(a => ACTIVE_STATUSES.includes(a.status)).length,
+    completed: appointments.filter(a => a.status === 'Completed').length,
     cancelled: appointments.filter(a => a.status === 'Cancelled').length,
   };
 
@@ -474,17 +430,19 @@ const AppointmentBooking = () => {
           <p className="text-slate-500 text-sm mt-0.5">Schedule consults and assign clinical departments</p>
         </div>
         <div className="flex gap-3 flex-wrap items-center">
-          <button
-            type="button"
-            onClick={startVoiceCall}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all hover:scale-[1.02] flex-shrink-0"
-          >
-            <RiPhoneFill className="animate-pulse text-sm" /> Call AI Receptionist
-          </button>
-          <StatChip label="Total Slots" value={counts.total}     color="text-slate-800" />
-          <StatChip label="Confirmed"   value={counts.confirmed} color="text-green-600" />
-          <StatChip label="Pending"     value={counts.pending}   color="text-amber-600" />
-          <StatChip label="Cancelled"   value={counts.cancelled} color="text-red-650" />
+          {VOICE_ENABLED && (
+            <button
+              type="button"
+              onClick={startVoiceCall}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-all hover:scale-[1.02] flex-shrink-0"
+            >
+              <RiPhoneFill className="animate-pulse text-sm" /> Call AI Receptionist
+            </button>
+          )}
+          <StatChip label="Total"     value={counts.total}     color="text-slate-800" />
+          <StatChip label="Active"    value={counts.active}    color="text-blue-600" />
+          <StatChip label="Completed" value={counts.completed} color="text-green-600" />
+          <StatChip label="Cancelled" value={counts.cancelled} color="text-red-600" />
         </div>
       </div>
 
@@ -522,7 +480,7 @@ const AppointmentBooking = () => {
             </div>
             <div className="flex flex-col gap-1">
               <FieldLabel required>Assigned Practitioner</FieldLabel>
-              <IconSelect icon={RiStethoscopeLine} value={form.doctor} onChange={set('doctor')}>
+              <IconSelect icon={RiStethoscopeLine} value={form.doctor} onChange={e => { bookingKey.current = null; setForm(f => ({ ...f, doctor: e.target.value, time: '' })); }}>
                 <option value="">Select doctor</option>
                 {filteredDoctors.map(d => (
                   <option key={d.id} value={d.name}>{d.name}</option>
@@ -531,19 +489,17 @@ const AppointmentBooking = () => {
             </div>
             <div className="flex flex-col gap-1">
               <FieldLabel required>Appointment Date</FieldLabel>
-              <IconInput icon={RiCalendarLine} type="date" value={form.date} onChange={set('date')}
-                min={new Date().toISOString().split('T')[0]} />
+              <IconInput icon={RiCalendarLine} type="date" value={form.date}
+                onChange={e => { bookingKey.current = null; setForm(f => ({ ...f, date: e.target.value, time: '' })); }}
+                min={localDateString()} />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <FieldLabel required>Preferred Time Slot</FieldLabel>
-              <IconSelect icon={RiTimeLine} value={form.time} onChange={set('time')}>
-                <option value="">Select time slot</option>
-                {TIME_SLOTS.map(t => <option key={t}>{t}</option>)}
-              </IconSelect>
-            </div>
+          <div className="flex flex-col gap-2">
+            <FieldLabel required>Open Time Slots (live)</FieldLabel>
+            <SlotPicker doctorId={selectedDoctorId} date={form.date} value={form.time}
+              onChange={time => setForm(f => ({ ...f, time }))}
+              onTaken={() => showToast('error', 'That time was just booked by someone else. Pick another slot.')} />
           </div>
 
           <div className="flex flex-col gap-1">
@@ -556,30 +512,14 @@ const AppointmentBooking = () => {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 pt-1">
-            <FieldLabel required>Clinical Priority</FieldLabel>
-            <div className="flex gap-2 flex-wrap">
-              {PRIORITIES.map(({ value, color }) => (
-                <label key={value}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border cursor-pointer select-none transition-all text-xs font-semibold
-                    ${form.priority === value ? color : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-350'}`}>
-                  <input type="radio" className="sr-only" name="priority" value={value}
-                    checked={form.priority === value} onChange={() => setDirect('priority', value)} />
-                  <RiAlertLine className="text-xs" />
-                  {value}
-                </label>
-              ))}
-            </div>
-          </div>
-
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
             <button type="button" onClick={() => setForm(EMPTY)}
               className="flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold transition-all">
               <RiRefreshLine /> Reset Form
             </button>
-            <button type="submit" disabled={saving}
-              className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all">
-              <RiSaveLine /> Confirm Appointment
+            <button type="submit" disabled={saving || !form.time}
+              className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+              <RiSaveLine /> {saving ? 'Booking…' : 'Confirm Appointment'}
             </button>
           </div>
         </div>
@@ -590,8 +530,8 @@ const AppointmentBooking = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-150 bg-slate-50/50">
           <div>
-            <h2 className="text-slate-800 font-semibold text-sm">Active Appointments</h2>
-            <p className="text-slate-400 text-xs mt-0.5">Showing scheduled items</p>
+            <h2 className="text-slate-800 font-semibold text-sm">Appointment Registry</h2>
+            <p className="text-slate-400 text-xs mt-0.5">Web, patient-portal and phone bookings · updates live</p>
           </div>
           <div className="flex gap-2 flex-wrap">
             <div className="relative">
@@ -605,7 +545,7 @@ const AppointmentBooking = () => {
               <RiArrowDownSLine className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
                 className="bg-white border border-slate-200 rounded-lg pl-7 pr-7 py-1.5 text-xs text-slate-700 appearance-none cursor-pointer focus:outline-none focus:border-blue-500 transition-all shadow-xs">
-                {['All', 'Confirmed', 'Pending', 'Cancelled', 'Completed'].map(s => <option key={s}>{s}</option>)}
+                {STATUS_FILTERS.map(s => <option key={s}>{s}</option>)}
               </select>
             </div>
           </div>
@@ -620,7 +560,7 @@ const AppointmentBooking = () => {
                 <th className="px-6 py-3 font-semibold">Doctor</th>
                 <th className="px-6 py-3 font-semibold">Department</th>
                 <th className="px-6 py-3 font-semibold">Scheduled Date & Time</th>
-                <th className="px-6 py-3 font-semibold">Priority</th>
+                <th className="px-6 py-3 font-semibold">Reason</th>
                 <th className="px-6 py-3 font-semibold">Status</th>
                 <th className="px-6 py-3 font-semibold">Actions</th>
               </tr>
@@ -643,21 +583,28 @@ const AppointmentBooking = () => {
                       <p className="font-semibold text-slate-800">{apt.date}</p>
                       <p className="text-slate-400 text-[10px] mt-0.5">{apt.time}</p>
                     </td>
-                    <td className="px-6 py-3">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${PRIORITY_BADGE[apt.priority]}`}>
-                        {apt.priority}
-                      </span>
+                    <td className="px-6 py-3 max-w-[220px]">
+                      <p className="truncate text-slate-500" title={apt.reason}>{apt.reason || '—'}</p>
                     </td>
                     <td className="px-6 py-3">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${STATUS_STYLE[apt.status]}`}>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${STATUS_STYLE[apt.status] || ''}`}>
                         {apt.status}
                       </span>
                     </td>
                     <td className="px-6 py-3">
                       <div className="flex items-center gap-1">
-                        <button className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors" title="View details">
-                          <RiEyeLine className="text-sm" />
-                        </button>
+                        {ACTIVE_STATUSES.includes(apt.status) && apt.status !== 'Confirmed' && (
+                          <button onClick={() => setStatus(apt, 'Confirmed')}
+                            className="p-1 rounded-md text-slate-400 hover:text-green-600 hover:bg-slate-100 transition-colors" title="Confirm">
+                            <RiCheckLine className="text-sm" />
+                          </button>
+                        )}
+                        {ACTIVE_STATUSES.includes(apt.status) && (
+                          <button onClick={() => setStatus(apt, 'Completed')}
+                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-slate-100 transition-colors" title="Mark completed">
+                            <RiCheckDoubleLine className="text-sm" />
+                          </button>
+                        )}
                         {apt.status !== 'Cancelled' && apt.status !== 'Completed' && (
                           <button onClick={() => setCancelTarget(apt.id)}
                             className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-slate-100 transition-colors" title="Cancel slot">
