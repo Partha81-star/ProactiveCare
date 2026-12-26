@@ -8,7 +8,7 @@ import { STORAGE_KEYS } from '../utils/constants';
  *   VITE_API_BASE_URL=http://localhost:8000/api
  */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
@@ -35,11 +35,13 @@ api.interceptors.response.use(
   (error) => {
     const status = error.response?.status;
 
-    if (status === 401) {
-      // Token expired or invalid — clear session and redirect to login
+    // A wrong password must show its error, not reload the sign-in page.
+    const isSignIn = /\/auth\/login|\/portal\/register/.test(error.config?.url || '');
+    if (status === 401 && !isSignIn) {
+      // Token expired or revoked — clear session and return to sign-in.
       localStorage.removeItem(STORAGE_KEYS.TOKEN);
       localStorage.removeItem(STORAGE_KEYS.USER);
-      window.location.href = '/login';
+      if (window.location.pathname !== '/login') window.location.href = '/login';
     }
 
     // Build a clean error object for the calling code
