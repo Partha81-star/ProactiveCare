@@ -13,6 +13,7 @@ from typing import List
 from app.database import get_db
 from app.schemas.appointment import AppointmentCreate, AppointmentUpdate, AppointmentOut
 from app.crud import appointment as appointment_crud
+from app.websocket import appointment_event, manager
 
 router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
@@ -20,14 +21,12 @@ router = APIRouter(prefix="/appointments", tags=["Appointments"])
 @router.post("/", response_model=AppointmentOut)
 async def create_appointment(appointment: AppointmentCreate, db: Session = Depends(get_db)):
     db_appt = appointment_crud.create_appointment(db, appointment)
-    # Notify React frontend client(s) to reload dynamically
-    from app.websocket import manager
-    await manager.broadcast({"event": "refresh_appointments"})
+    await manager.broadcast(appointment_event('appointment.created', db_appt))
     return db_appt
 
 
 @router.get("/", response_model=List[AppointmentOut])
-def list_appointments(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
+def list_appointments(skip: int = 0, limit: int = 500, db: Session = Depends(get_db)):
     return appointment_crud.get_appointments(db, skip, limit)
 
 
@@ -57,18 +56,16 @@ async def update_appointment(appointment_id: int, appointment: AppointmentUpdate
     db_appointment = appointment_crud.update_appointment(db, appointment_id, appointment)
     if db_appointment is None:
         raise HTTPException(status_code=404, detail="Appointment not found")
-    # Notify React frontend to reload dynamically
-    from app.websocket import manager
-    await manager.broadcast({"event": "refresh_appointments"})
+    await manager.broadcast(appointment_event('appointment.updated', db_appointment))
     return db_appointment
 
 
 @router.delete("/{appointment_id}")
 async def delete_appointment(appointment_id: int, db: Session = Depends(get_db)):
-    db_appointment = appointment_crud.delete_appointment(db, appointment_id)
-    if db_appointment is None:
+    existing = appointment_crud.get_appointment(db, appointment_id)
+    if existing is None:
         raise HTTPException(status_code=404, detail="Appointment not found")
-    # Notify React frontend to reload dynamically
-    from app.websocket import manager
-    await manager.broadcast({"event": "refresh_appointments"})
+    event = appointment_event('appointment.deleted', existing)
+    appointment_crud.delete_appointment(db, appointment_id)
+    await manager.broadcast(event)
     return {"message": f"Appointment {appointment_id} deleted successfully"}
