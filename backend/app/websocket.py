@@ -6,16 +6,23 @@ appointments; for everyone else's bookings they get an anonymous
 ``slots.changed`` signal so open booking screens refresh without exposing
 other patients' details.
 
-``publish`` is safe to call from async endpoints and from sync endpoints that
-FastAPI runs in its threadpool.
+``announce`` is the one entry point for endpoints: it stores the event for
+clients that poll ``/api/events`` and pushes it to open WebSockets. It is safe
+to call from async endpoints and from sync endpoints that FastAPI runs in its
+threadpool.
 """
 import asyncio
+import json
 import logging
+from datetime import datetime, timedelta
 
 from fastapi import WebSocket
 
+from app.models.live_event import LiveEvent
+
 logger = logging.getLogger(__name__)
 STAFF_ROLES = {'admin', 'doctor', 'nurse', 'receptionist'}
+FEED_TTL = timedelta(minutes=10)
 
 
 def appointment_event(kind, appointment, message=None):
@@ -98,3 +105,21 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+
+
+def announce(db, event: dict):
+    """Store an event for polling clients, then push it to open WebSockets.
+
+    Call after the change itself is committed. A failure to store the event
+    is logged rather than raised: the change already succeeded, and polling
+    pages still pick it up on their next full refresh.
+    """
+    try:
+        db.add(LiveEvent(payload=json.dumps(event, default=str)))
+        db.query(LiveEvent).filter(LiveEvent.created_at < datetime.utcnow() - FEED_TTL).delete(
+            synchronize_session=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.warning('Live event %s was not stored for polling clients', event.get('type'), exc_info=True)
+    manager.publish(event)
