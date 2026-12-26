@@ -1,4 +1,4 @@
-# ProactiveCare / MediConnect
+# Proactive Care
 
 Patient registration, doctor management and appointments with an inbound phone receptionist. React runs on 5173, the core FastAPI backend on 8000, and the voice/notification gateway on 8001.
 
@@ -113,7 +113,7 @@ Keep the project, edge and tunnel processes running for inbound calls. A [Cloudf
 
 ## Free hosting on Vercel
 
-Live site: **https://mediconnect-ai-three.vercel.app**
+Live site: **https://proactive-care-app.vercel.app**
 
 `vercel.json` deploys the web app as static files and the backend as one Python function (`api/index.py`) on Vercel's free Hobby plan, in the Singapore region. Vercel functions cannot hold WebSockets, so this build sets `VITE_REALTIME=poll`: pages read the same role-filtered events from `GET /api/events` every 4 seconds instead. The phone/voice gateway is not part of this deployment.
 
