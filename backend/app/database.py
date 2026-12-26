@@ -31,9 +31,12 @@ if DATABASE_URL.startswith('postgresql://'):
     DATABASE_URL = DATABASE_URL.replace('postgresql://', 'postgresql+psycopg://', 1)
 
 # The engine is the low-level object that actually talks to the database
+# prepare_threshold=None turns off server-side prepared statements, which
+# transaction-mode connection poolers (e.g. Neon's pooled endpoint) reject.
 engine = create_engine(
     DATABASE_URL, pool_pre_ping=True,
-    connect_args={"check_same_thread": False, "timeout": 20} if DATABASE_URL.startswith('sqlite') else {}
+    connect_args={"check_same_thread": False, "timeout": 20} if DATABASE_URL.startswith('sqlite')
+    else {"prepare_threshold": None}
 )
 if DATABASE_URL.startswith('sqlite'):
     @event.listens_for(engine, 'connect')
