@@ -111,6 +111,20 @@ The activation script verifies the public signed greeting, checks that unsigned 
 
 Keep the project, edge and tunnel processes running for inbound calls. A [Cloudflare quick tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) is temporary: if restarted, it gets a different address, so repeat configuration and activation. For reliable ongoing reception, deploy to a stable HTTPS host or a named tunnel running as a supervised service; the desktop must stay awake when hosting locally.
 
+## Free hosting on Vercel
+
+Live site: **https://mediconnect-ai-three.vercel.app**
+
+`vercel.json` deploys the web app as static files and the backend as one Python function (`api/index.py`) on Vercel's free Hobby plan, in the Singapore region. Vercel functions cannot hold WebSockets, so this build sets `VITE_REALTIME=poll`: pages read the same role-filtered events from `GET /api/events` every 4 seconds instead. The phone/voice gateway is not part of this deployment.
+
+Set these in Vercel → Project → Settings → Environment Variables (Production):
+
+- `APP_ENV=production`, `STAFF_ADMIN_EMAIL`, `STAFF_ADMIN_PASSWORD`, `SERVICE_TOKEN`.
+- `SEED_DEMO_DOCTORS=1` adds 10 demo doctors to an empty database. `SEED_DOCTOR_PASSWORD` (optional) also gives `emily.chen@doctors.example.com` a doctor login.
+- `DATABASE_URL` pointing to PostgreSQL. A free Neon database added from the Vercel Marketplace sets it automatically. Without PostgreSQL, each function instance keeps its own temporary SQLite file, so data and sign-ins do not last.
+
+Redeploy with `vercel deploy --prod` from the linked repository root.
+
 ## Deploy the full project on Render
 
 The repository's `render.yaml` defines three services: a static React portal, a FastAPI backend, and a FastAPI voice gateway, plus persistent PostgreSQL. It selects always-on paid web services and a paid database because a sleeping service cannot reliably answer a phone call. Check the current [Render pricing](https://render.com/pricing) before creating the Blueprint. Twilio calls and optional AI features have separate usage costs. A free Render database expires and a free web service sleeps, so those plans are for temporary demos only.
