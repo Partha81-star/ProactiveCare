@@ -114,7 +114,10 @@ def test_production_browser_voice_checks_staff_session(client, monkeypatch):
 
         async def get(self, url, headers):
             assert url.endswith('/api/auth/profile')
-            return type('Response', (), {'status_code': 200 if headers['Authorization'] == 'Bearer valid-staff' else 401})()
+            roles = {'Bearer valid-staff': 'nurse', 'Bearer patient': 'patient'}
+            role = roles.get(headers['Authorization'])
+            return type('Response', (), {'status_code': 200 if role else 401,
+                                         'json': lambda self: {'role': role}})()
 
     async def booking_backend(path, payload):
         return {'reply': 'What is your name?', 'step': 1, 'ended': False, 'booking_triggered': False}
@@ -124,6 +127,9 @@ def test_production_browser_voice_checks_staff_session(client, monkeypatch):
     payload = {'phone': '+919876543210'}
     assert client.post('/api/v1/voice/local/simulate', json=payload,
                        headers={'Authorization': 'Bearer wrong'}).status_code == 401
+    # Patient portal logins are valid sessions but must not drive the staff receptionist.
+    assert client.post('/api/v1/voice/local/simulate', json=payload,
+                       headers={'Authorization': 'Bearer patient'}).status_code == 403
     response = client.post('/api/v1/voice/local/simulate', json=payload,
                            headers={'Authorization': 'Bearer valid-staff'})
     assert response.status_code == 200

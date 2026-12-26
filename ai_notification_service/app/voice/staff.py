@@ -4,6 +4,8 @@ from fastapi import Header, HTTPException
 
 from app.config import get_settings
 
+STAFF_ROLES = {'admin', 'doctor', 'nurse', 'receptionist'}
+
 
 async def require_staff(authorization: str = Header(default='')):
     if get_settings().is_development:
@@ -20,3 +22,5 @@ async def require_staff(authorization: str = Header(default='')):
         raise HTTPException(503, 'Staff verification is temporarily unavailable.') from exc
     if response.status_code != 200:
         raise HTTPException(401, 'Staff session expired. Please sign in again.')
+    if response.json().get('role') not in STAFF_ROLES:
+        raise HTTPException(403, 'The browser receptionist is for hospital staff.')
