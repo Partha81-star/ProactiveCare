@@ -13,7 +13,19 @@ Install Python 3.12 and Node.js 24, then run from the repository root:
 py -3.12 scripts/dev.py
 ```
 
-Keep this terminal open. Ctrl+C stops all three services. The launcher stops the other services if one exits. It binds locally for development. Open http://localhost:5173 and use one of the demo accounts shown on the login page: `admin@mediconnect.ai` / `admin@123`, `doctor@mediconnect.ai` / `doctor@123`, or `nurse@mediconnect.ai` / `nurse@123`. These demo accounts work only with `APP_ENV=development`; production requires `STAFF_ADMIN_EMAIL` and `STAFF_ADMIN_PASSWORD`.
+Keep this terminal open. Ctrl+C stops all three services. The launcher stops the other services if one exits. It binds locally for development, auto-reloads Python changes and hot-reloads the frontend. If a port is busy it picks the next free one (8000 → 8010, …) and prints the URLs; set `BACKEND_PORT`, `VOICE_PORT` or `FRONTEND_PORT` to choose explicitly. Open http://localhost:5173 and use one of the demo accounts shown on the login page: `admin@mediconnect.ai` / `admin@123`, `doctor@mediconnect.ai` / `doctor@123`, `nurse@mediconnect.ai` / `nurse@123`, or `patient@mediconnect.ai` / `patient@123`. These demo accounts work only with `APP_ENV=development`; production requires `STAFF_ADMIN_EMAIL` and `STAFF_ADMIN_PASSWORD`. In development the demo doctor is linked to the roster doctor named "Dr. Emily Chen", and the demo patient's record is created on first sign-in.
+
+## Patient, doctor and staff portals (real time)
+
+Everyone signs in on the same page and lands in their own workspace:
+
+- **Patients** create an account at `/register` (name, email, mobile with country code, password). If reception already registered them, the same email, name and mobile link the existing record. In the patient portal they pick a doctor, a day and an open 30-minute slot, then book, reschedule or cancel their own appointments (at most five upcoming at once). Booked, past and off-duty slots are shown greyed out.
+- **Doctors** get **My Schedule**: today's and upcoming patients with phone, language, history and notes; buttons to Confirm, Complete or Cancel a visit and add a note; and an On Duty / Off Duty / On Leave switch that immediately opens or closes their bookable slots. An administrator enables each doctor's login in **Doctor Management → key icon**; the doctor's roster email is the username.
+- **Staff** (admin, nurse, receptionist) keep the full workspace. The booking forms now show the same live slot grid, and the appointment registry has Confirm/Complete actions.
+
+All portals share one authenticated WebSocket (`/ws/events`, token sent as the first message so it never appears in URLs or logs). Staff and doctors receive every event and see it in the navbar's live activity feed. Patients receive full events only for their own appointments; for everyone else's bookings they receive an anonymous `slots.changed` signal so open booking screens refresh without exposing other patients. A green **Live** badge shows the connection; pages also refresh every 30 seconds as a fallback. Patient logins are refused by every staff API and by the browser voice receptionist.
+
+Doctor and patient accounts live in the `accounts` table (PBKDF2-SHA256 password hashes), created automatically on startup. Email addresses are not verified yet; add verification before inviting real patients.
 
 The old `venv` folders may reference a removed Python installation. Setup creates separate `.venv` folders without changing those old environments. SQLite defaults to `backend/mediconnect.db`, regardless of the working directory. Existing local data is preserved. Database files are excluded from new commits.
 
@@ -127,7 +139,8 @@ The verified caller phone and call ID come from Vapi's webhook, never a hardcode
 - SQLite works locally. Set `DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/mediconnect` for PostgreSQL; the driver is included. Both services must reach the same core backend, which owns the database.
 - Patient creation, appointment creation and booking receipt commit in one transaction. Replayed booking keys return the original appointment; different details using the same key are rejected.
 - A unique partial index prevents two active appointments for the same doctor and timestamp, including concurrent requests. Cancelled slots can be booked again. Existing overlapping bookings cause index migration to fail rather than deleting records; review those records before starting the upgraded backend.
-- Voice sessions persist in the database and expire after two hours. Stale/repeated turns cannot create another appointment. Staff sessions are stored as token hashes and expire after twelve hours; logout revokes them.
+- Voice sessions persist in the database and expire after two hours. Stale/repeated turns cannot create another appointment. Sign-in sessions (staff, doctors and patients) are stored as token hashes and expire after twelve hours; logout revokes them, as do password resets and removing a doctor's login.
+- Set `FRONTEND_DIST` (for example `../mediconnect-ai/dist`) to have the backend serve the built web app from the same origin; the frontend then defaults to `/api` and needs no CORS or URL configuration.
 - Hospital time defaults to `Asia/Kolkata`; offset timestamps are converted to hospital wall time for the existing schema. Configure `HOSPITAL_TIMEZONE`, `BOOKING_OPEN_HOUR` and `BOOKING_CLOSE_HOUR` in the backend. Slots are 30 minutes, default 09:00–17:00 daily. “Off Duty”, “On Leave” and “Unavailable” doctors are rejected. Arbitrary free-text per-doctor schedules and holiday calendars are not interpreted; configure those separately before relying on them.
 - A gateway timeout reports unverified status rather than false success. Receipts allow reconciliation by replaying the same operation. Websocket outages cannot undo a saved booking.
 
