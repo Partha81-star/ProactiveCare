@@ -1,0 +1,22 @@
+# Keep secrets, local data and build output out of the image.
+**/.env
+**/.env.*
+!**/.env.example
+**/.venv
+**/venv
+**/node_modules
+**/dist
+**/__pycache__
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.log
+**/.pytest_cache
+**/.test-*
+.runtime
+.smoke-*
+.git
+.github
+ai_notification_service
+scripts
+eslint-results.json
