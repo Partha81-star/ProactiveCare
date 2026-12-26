@@ -1,10 +1,54 @@
 import { useCallback, useState, useMemo, useEffect } from 'react';
 import { getAllDoctors, addDoctor, updateDoctor, deleteDoctor } from '../services/doctorService';
+import { removeDoctorLogin, setDoctorLogin } from '../services/portalService';
+import { subscribeEvents } from '../services/realtime';
+import { useAuth } from '../context/useAuth';
 import {
   RiStethoscopeLine, RiUserAddLine, RiSearchLine, RiEditLine,
   RiDeleteBinLine, RiCloseLine, RiSaveLine, RiArrowDownSLine, RiFilterLine,
-  RiCheckboxCircleLine, RiErrorWarningLine,
+  RiCheckboxCircleLine, RiErrorWarningLine, RiKey2Line,
 } from 'react-icons/ri';
+
+const LoginModal = ({ doctor, onSaved, onRemoved, onClose, onError }) => {
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (password.length < 8) { onError('Use a password of at least 8 characters.'); return; }
+    setSaving(true);
+    try { onSaved((await setDoctorLogin(doctor.id, password)).message); } catch (err) { onError(err.message); } finally { setSaving(false); }
+  };
+  const remove = async () => {
+    try { await removeDoctorLogin(doctor.id); onRemoved(`${doctor.name} can no longer sign in.`); } catch (err) { onError(err.message); }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg p-6 space-y-4">
+        <div>
+          <h3 className="text-slate-800 font-bold text-base">Portal login for {doctor.name}</h3>
+          <p className="text-slate-500 text-xs mt-1">
+            The doctor signs in with <b className="text-slate-700">{doctor.email}</b> and sees their own live schedule.
+            {doctor.hasLogin && ' Setting a new password signs them out everywhere.'}
+          </p>
+        </div>
+        <input type="password" autoFocus value={password} onChange={e => setPassword(e.target.value)}
+          placeholder={doctor.hasLogin ? 'New password (min 8 characters)' : 'Password (min 8 characters)'}
+          onKeyDown={e => e.key === 'Enter' && save()}
+          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+        <div className="flex items-center justify-between gap-2">
+          {doctor.hasLogin
+            ? <button onClick={remove} className="text-xs font-semibold text-red-600 hover:text-red-700">Remove login</button>
+            : <span />}
+          <div className="flex gap-2">
+            <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold">Cancel</button>
+            <button onClick={save} disabled={saving} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-50">
+              {doctor.hasLogin ? 'Reset password' : 'Enable login'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const DEPARTMENTS = ['All', 'Cardiology', 'Orthopedics', 'Neurology', 'General', 'Pediatrics', 'Pulmonology', 'Dermatology', 'Psychiatry', 'Endocrinology', 'Radiology'];
 const AVAILABILITY = ['On Duty', 'Off Duty', 'On Leave'];
@@ -80,7 +124,7 @@ const DoctorModal = ({ mode, form, onChange, onSave, onClose }) => (
             <input className={inputCls} placeholder="+91 98000 00000" value={form.phone} onChange={e => onChange('phone', e.target.value)} />
           </div>
           <div className="flex flex-col gap-1">
-            <FieldLabel>Email Address</FieldLabel>
+            <FieldLabel required>Email Address</FieldLabel>
             <input className={inputCls} type="email" placeholder="doctor@mediconnect.ai" value={form.email} onChange={e => onChange('email', e.target.value)} />
           </div>
           
@@ -145,7 +189,10 @@ const DoctorManagement = () => {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editId, setEditId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [loginTarget, setLoginTarget] = useState(null);
   const [toast, setToast] = useState(null);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -162,7 +209,8 @@ const DoctorManagement = () => {
         dept: d.department,
         phone: d.phone,
         email: d.email,
-        avail: d.availability || 'On Duty'
+        avail: d.availability || 'On Duty',
+        hasLogin: Boolean(d.has_login),
       }));
       setDoctors(mapped);
     } catch (e) {
@@ -174,6 +222,10 @@ const DoctorManagement = () => {
     // HTTP data loading updates state after the awaited network response.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDoctors();
+    // Doctors change their own availability from their schedule; reflect it live.
+    return subscribeEvents((event) => {
+      if (event.type === 'doctor.updated' || (event.type === 'ready' && event.reconnect)) fetchDoctors();
+    });
   }, [fetchDoctors]);
   const filtered = useMemo(() =>
     doctors.filter(d =>
@@ -201,8 +253,8 @@ const DoctorManagement = () => {
   const handleChange = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const handleSave = async () => {
-    if (!form.name || !form.spec || !form.dept) {
-      showToast('error', 'Name, Specialization and Department fields are required.');
+    if (!form.name || !form.spec || !form.dept || !form.email) {
+      showToast('error', 'Name, Specialization, Department and Email are required.');
       return;
     }
     const payload = {
@@ -224,8 +276,8 @@ const DoctorManagement = () => {
       }
       fetchDoctors();
       closeModal();
-    } catch {
-      showToast('error', 'Failed to save doctor details.');
+    } catch (err) {
+      showToast('error', err.message || 'Failed to save doctor details.');
     }
   };
 
@@ -233,12 +285,15 @@ const DoctorManagement = () => {
     try {
       await deleteDoctor(deleteTarget.id);
       showToast('success', `${deleteTarget.name} has been removed.`);
-      setDeleteTarget(null);
       fetchDoctors();
-    } catch {
-      showToast('error', 'Failed to delete doctor.');
+    } catch (err) {
+      showToast('error', err.message || 'Failed to delete doctor.');
+    } finally {
+      setDeleteTarget(null);
     }
   };
+
+  const loginDone = (message) => { showToast('success', message); setLoginTarget(null); fetchDoctors(); };
 
   const onDuty = doctors.filter(d => d.avail === 'On Duty').length;
   const offDuty = doctors.filter(d => d.avail === 'Off Duty').length;
@@ -323,6 +378,12 @@ const DoctorManagement = () => {
                           {initials(doc.name)}
                         </div>
                         <span>{doc.name}</span>
+                        {doc.hasLogin && (
+                          <span title="This doctor can sign in to their own schedule"
+                            className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-100">
+                            Portal
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-3 font-medium">{doc.spec}</td>
@@ -344,6 +405,15 @@ const DoctorManagement = () => {
                         >
                           <RiEditLine className="text-sm" />
                         </button>
+                        {isAdmin && (
+                          <button
+                            onClick={() => setLoginTarget(doc)}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-100 transition-colors"
+                            title={doc.hasLogin ? 'Reset portal password' : 'Enable portal login'}
+                          >
+                            <RiKey2Line className="text-sm" />
+                          </button>
+                        )}
                         <button
                           onClick={() => setDeleteTarget(doc)}
                           className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-slate-100 transition-colors"
@@ -370,6 +440,10 @@ const DoctorManagement = () => {
       )}
       {deleteTarget && (
         <DeleteConfirm doctor={deleteTarget} onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)} />
+      )}
+      {loginTarget && (
+        <LoginModal doctor={loginTarget} onSaved={loginDone} onRemoved={loginDone}
+          onClose={() => setLoginTarget(null)} onError={(message) => showToast('error', message)} />
       )}
 
       {/* Toast Alert */}
