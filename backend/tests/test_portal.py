@@ -114,18 +114,25 @@ def test_seed_only_fills_an_empty_roster(monkeypatch, tmp_path):
     from sqlalchemy.orm import sessionmaker
     from app import seed
     from app.database import Base
+    from app.models.account import Account
     from app.models.doctor import Doctor
+    from app.routers.auth import verify_password
     from app.schemas.doctor import DoctorOut
 
     engine = create_engine(f'sqlite:///{tmp_path / "seed.db"}')
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine)
     monkeypatch.setattr(seed, 'SessionLocal', sessions)
+    monkeypatch.setenv('SEED_DOCTOR_PASSWORD', 'emily-pass-123')
     assert seed.seed_demo_doctors() == len(seed.DEMO_DOCTORS)
     assert seed.seed_demo_doctors() == 0
     with sessions() as db:
         for doctor in db.query(Doctor):
             DoctorOut.model_validate(doctor)  # seeded emails pass API validation
+        [account] = db.query(Account).all()
+        assert account.role == 'doctor' and account.email == 'emily.chen@doctors.example.com'
+        assert db.get(Doctor, account.doctor_id).name == 'Dr. Emily Chen'
+        assert verify_password('emily-pass-123', account.password_hash)
     engine.dispose()
 
 
