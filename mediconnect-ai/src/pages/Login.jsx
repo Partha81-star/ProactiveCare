@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
-import { ROUTES } from '../utils/constants';
+import { ROUTES, homeFor } from '../utils/constants';
 import { loginUser } from '../services/authService';
 import {
   RiMailLine, RiLockLine, RiEyeLine, RiEyeOffLine,
@@ -13,13 +13,14 @@ const MOCK_USERS = [
   { email: 'admin@mediconnect.ai',  password: 'admin@123', name: 'Dr. Admin User',    role: 'admin'   },
   { email: 'doctor@mediconnect.ai', password: 'doctor@123', name: 'Dr. Emily Chen',   role: 'doctor'  },
   { email: 'nurse@mediconnect.ai',  password: 'nurse@123',  name: 'Nurse Sarah Kim',  role: 'nurse'   },
+  { email: 'patient@mediconnect.ai', password: 'patient@123', name: 'Demo Patient',   role: 'patient' },
 ];
 
 const FEATURES = [
   { Icon: RiUserHeartLine,  label: 'Patient Management',     desc: 'Register & track patient records'     },
   { Icon: RiStethoscopeLine,label: 'Doctor Directory',        desc: 'Manage staff & availability'          },
   { Icon: RiBellLine,       label: 'Smart Notifications',     desc: 'SMS, Email & WhatsApp alerts'         },
-  { Icon: RiBarChart2Line,  label: 'Analytics & Reports',     desc: 'Real-time hospital insights'          },
+  { Icon: RiBarChart2Line,  label: 'Live Patient Portal',     desc: 'Patients book open slots in real time' },
 ];
 
 const STATS = [
@@ -29,7 +30,7 @@ const STATS = [
 ];
 
 const Login = () => {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -49,9 +50,9 @@ const Login = () => {
 
     setLoading(true);
     try {
-      const data = await loginUser(email, password);
+      const data = await loginUser(email.trim(), password);
       login(data.user, data.token);
-      navigate(ROUTES.DASHBOARD);
+      navigate(homeFor(data.user.role), { replace: true });
     } catch (error) {
       setError(error.message || 'Unable to sign in. Please try again.');
     } finally {
@@ -64,6 +65,8 @@ const Login = () => {
     setPassword(u.password);
     setError('');
   };
+
+  if (user) return <Navigate to={homeFor(user.role)} replace />;
 
   return (
     <div className="min-h-screen flex bg-slate-50">
@@ -89,8 +92,8 @@ const Login = () => {
               Unified Hospital Portal & Management Platform
             </h1>
             <p className="text-slate-400 text-sm mt-3 leading-relaxed max-w-md">
-              A trustworthy, secure system connecting practitioners, receptionists,
-              and hospital administrators with real-time operations.
+              One live system for patients, doctors and hospital staff: patients book
+              open slots, doctors manage their day, and staff see every change instantly.
             </p>
           </div>
 
@@ -127,7 +130,7 @@ const Login = () => {
         {/* Footer Details */}
         <div className="flex items-center gap-2 text-[11px] text-slate-500">
           <RiShieldCheckLine className="text-slate-400 text-sm" />
-          Staff access only · Patient records require sign-in
+          Secure sign-in for staff, doctors and patients
         </div>
       </div>
 
@@ -144,13 +147,13 @@ const Login = () => {
               <span className="font-bold text-slate-800 text-sm">MediConnect AI</span>
             </div>
             <h2 className="text-xl font-bold text-slate-800">Sign in to your account</h2>
-            <p className="text-slate-500 text-xs mt-1">{import.meta.env.DEV ? 'Enter your medical credentials to access the system' : 'Use the staff credentials provided by your administrator'}</p>
+            <p className="text-slate-500 text-xs mt-1">Staff, doctors and patients sign in here with their email and password.</p>
           </div>
 
           {/* Demo Login Quick fill */}
           {import.meta.env.DEV && <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
             <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Demo User Roles</p>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {MOCK_USERS.map(u => (
                 <button
                   key={u.role}
@@ -240,9 +243,17 @@ const Login = () => {
             </button>
           </form>
 
+          <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-center text-xs text-slate-600">
+            New patient?{' '}
+            <Link to={ROUTES.REGISTER} className="font-semibold text-blue-600 hover:text-blue-700">
+              Create your account
+            </Link>{' '}
+            to book and manage appointments online.
+          </div>
+
           {/* Rights Footer */}
-          <p className="text-center text-slate-400 text-[11px] pt-2">
-            © 2025 MediConnect AI. All rights reserved.
+          <p className="text-center text-slate-400 text-[11px]">
+            © {new Date().getFullYear()} MediConnect AI. All rights reserved.
           </p>
         </div>
       </div>
