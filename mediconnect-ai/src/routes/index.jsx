@@ -1,12 +1,16 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 
-// Layout & Guards
-import MainLayout       from '../components/layout/MainLayout';
-import ProtectedRoute   from '../components/common/ProtectedRoute';
+import MainLayout from '../components/layout/MainLayout';
+import ProtectedRoute from '../components/common/ProtectedRoute';
+import Login from '../pages/Login';
+import NotFound from '../pages/NotFound';
+import { useAuth } from '../context/useAuth';
+import { ROUTES, STAFF_ROLES, homeFor } from '../utils/constants';
 
-// Pages
-import Login                from '../pages/Login';
+const Register = lazy(() => import('../pages/Register'));
+const PatientPortal = lazy(() => import('../pages/PatientPortal'));
+const DoctorSchedule = lazy(() => import('../pages/DoctorSchedule'));
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const PatientRegistration = lazy(() => import('../pages/PatientRegistration'));
 const DoctorManagement = lazy(() => import('../pages/DoctorManagement'));
@@ -15,22 +19,29 @@ const AiNotifications = lazy(() => import('../pages/AiNotifications'));
 const NotificationHistory = lazy(() => import('../pages/NotificationHistory'));
 const Analytics = lazy(() => import('../pages/Analytics'));
 const Settings = lazy(() => import('../pages/Settings'));
-import NotFound             from '../pages/NotFound';
 
-// Route constants
-import { ROUTES } from '../utils/constants';
+const Home = () => {
+  const { user } = useAuth();
+  return <Navigate to={user ? homeFor(user.role) : ROUTES.LOGIN} replace />;
+};
 
-const AppRoutes = () => {
-  return (
-    <Suspense fallback={<div className="p-6 text-slate-500">Loading page…</div>}>
+const AppRoutes = () => (
+  <Suspense fallback={<div className="p-6 text-slate-500">Loading page…</div>}>
     <Routes>
-      {/* ── Public Routes ──────────────────────────────────────────── */}
-      <Route path={ROUTES.HOME}  element={<Navigate to={ROUTES.DASHBOARD} replace />} />
+      {/* Public */}
+      <Route path={ROUTES.HOME} element={<Home />} />
       <Route path={ROUTES.LOGIN} element={<Login />} />
+      <Route path={ROUTES.REGISTER} element={<Register />} />
 
-      {/* ── Protected Routes (require login) ──────────────────────── */}
-      <Route element={<ProtectedRoute />}>
+      {/* Patients */}
+      <Route element={<ProtectedRoute roles={['patient']} />}>
+        <Route path={ROUTES.PATIENT_PORTAL} element={<PatientPortal />} />
+      </Route>
+
+      {/* Hospital staff, including doctors */}
+      <Route element={<ProtectedRoute roles={STAFF_ROLES} />}>
         <Route element={<MainLayout />}>
+          <Route path={ROUTES.MY_SCHEDULE}      element={<DoctorSchedule />} />
           <Route path={ROUTES.DASHBOARD}        element={<Dashboard />} />
           <Route path={ROUTES.PATIENTS}         element={<PatientRegistration />} />
           <Route path={ROUTES.DOCTORS}          element={<DoctorManagement />} />
@@ -42,12 +53,9 @@ const AppRoutes = () => {
         </Route>
       </Route>
 
-
-      {/* ── 404 Fallback ───────────────────────────────────────────── */}
       <Route path="*" element={<NotFound />} />
     </Routes>
-    </Suspense>
-  );
-};
+  </Suspense>
+);
 
 export default AppRoutes;

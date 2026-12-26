@@ -4,22 +4,25 @@ import { ROUTES } from '../../utils/constants';
 import {
   RiDashboardLine, RiUserHeartLine, RiStethoscopeLine,
   RiCalendar2Line, RiSparklingLine, RiBellLine, RiBarChart2Line,
-  RiSettings3Line, RiLogoutBoxRLine, RiHospitalLine, RiCloseLine,
+  RiSettings3Line, RiLogoutBoxRLine, RiHospitalLine, RiCloseLine, RiCalendarTodoLine,
 } from 'react-icons/ri';
 
+// `roles` limits an item to those roles; items without it are for all staff.
 const NAV_ITEMS = [
+  { to: ROUTES.MY_SCHEDULE,      label: 'My Schedule',          Icon: RiCalendarTodoLine, roles: ['doctor'] },
   { to: ROUTES.DASHBOARD,        label: 'Dashboard',            Icon: RiDashboardLine     },
   { to: ROUTES.PATIENTS,         label: 'Patient Registration', Icon: RiUserHeartLine     },
-  { to: ROUTES.DOCTORS,          label: 'Doctor Management',    Icon: RiStethoscopeLine   },
+  { to: ROUTES.DOCTORS,          label: 'Doctor Management',    Icon: RiStethoscopeLine,  roles: ['admin', 'nurse', 'receptionist'] },
   { to: ROUTES.APPOINTMENTS,     label: 'Appointment Booking',  Icon: RiCalendar2Line     },
-  { to: ROUTES.AI_NOTIFICATIONS, label: 'AI Notifications',     Icon: RiSparklingLine     },
-  { to: ROUTES.NOTIFICATIONS,    label: 'Notification History', Icon: RiBellLine          },
+  { to: ROUTES.AI_NOTIFICATIONS, label: 'AI Notifications',     Icon: RiSparklingLine,    roles: ['admin', 'nurse', 'receptionist'] },
+  { to: ROUTES.NOTIFICATIONS,    label: 'Notification History', Icon: RiBellLine,         roles: ['admin', 'nurse', 'receptionist'] },
   { to: ROUTES.ANALYTICS,        label: 'Analytics',            Icon: RiBarChart2Line     },
   { to: ROUTES.SETTINGS,         label: 'Settings',             Icon: RiSettings3Line     },
 ];
 
 const Sidebar = ({ isOpen, onClose }) => {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const items = NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(user?.role));
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -64,7 +67,7 @@ const Sidebar = ({ isOpen, onClose }) => {
 
         {/* Navigation Items */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map(({ to, label, Icon }) => (
+          {items.map(({ to, label, Icon }) => (
             <NavLink
               key={to}
               to={to}
