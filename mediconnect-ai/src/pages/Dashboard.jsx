@@ -13,8 +13,24 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import { ROUTES } from '../utils/constants';
+import LiveBadge from '../components/common/LiveBadge';
+import { ACTIVE_STATUSES, addDays, formatDate, formatTime, initialsOf, localDateString } from '../utils/format';
 
+const csvCell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
+function downloadAppointmentsCsv(appointments) {
+  const header = ['ID', 'Patient', 'Phone', 'Doctor', 'Department', 'Date', 'Time', 'Status', 'Notes'];
+  const rows = appointments.map((a) => [
+    a.id, a.patient?.name, a.patient?.phone, a.doctor?.name, a.doctor?.department,
+    a.appointment_time.slice(0, 10), a.appointment_time.slice(11, 16), a.status, a.notes,
+  ]);
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  link.download = `appointments-${localDateString()}.csv`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -22,22 +38,12 @@ const Dashboard = () => {
   const [patients, setPatients] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [now, setNow] = useState(() => Date.now());
 
-  // Time formatter helper
-  const formatTime = (isoString) => {
-    try {
-      const date = new Date(isoString);
-      let hours = date.getHours();
-      const minutes = date.getMinutes();
-      const ampm = hours >= 12 ? 'PM' : 'AM';
-      hours = hours % 12;
-      hours = hours ? hours : 12; 
-      const minutesStr = minutes < 10 ? '0' + minutes : minutes;
-      return `${hours}:${minutesStr} ${ampm}`;
-    } catch {
-      return '10:00 AM';
-    }
-  };
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -64,15 +70,10 @@ const Dashboard = () => {
   }, [loadData]);
   // ── Stats Calculations ───────────────────────────────────────
   const totalPatients = patients.length;
-  const todayAppointments = appointments.filter(a => {
-    try {
-      const dateStr = a.appointment_time?.split('T')[0];
-      const todayStr = new Date().toISOString().split('T')[0];
-      return dateStr === todayStr;
-    } catch {
-      return false;
-    }
-  }).length;
+  const today = localDateString(new Date(now));
+  const todays = appointments.filter(a => a.appointment_time?.slice(0, 10) === today && a.status !== 'Cancelled');
+  const remainingToday = todays.filter(a => ACTIVE_STATUSES.includes(a.status) && new Date(a.appointment_time).getTime() >= now).length;
+  const upcomingTotal = appointments.filter(a => ACTIVE_STATUSES.includes(a.status) && new Date(a.appointment_time).getTime() >= now).length;
 
   const totalMessages = notifications.length;
   const pendingNotifications = notifications.filter(n => n.status?.toLowerCase() === 'pending').length;
@@ -80,25 +81,25 @@ const Dashboard = () => {
   const kpis = [
     {
       id: 1, label: 'Total Patients', value: totalPatients.toString(),
-      change: '+100%', up: true, sub: 'registered database patients',
+      change: `${upcomingTotal}`, up: true, sub: 'upcoming visits booked',
       Icon: RiUserHeartLine,
       iconBg: 'bg-blue-50', iconColor: 'text-blue-600',
     },
     {
-      id: 2, label: "Today's Appointments", value: todayAppointments.toString(),
-      change: `+${todayAppointments}`, up: true, sub: 'scheduled today',
+      id: 2, label: "Today's Appointments", value: todays.length.toString(),
+      change: `${remainingToday}`, up: true, sub: 'still to be seen today',
       Icon: RiCalendarCheckLine,
       iconBg: 'bg-emerald-50', iconColor: 'text-emerald-600',
     },
     {
       id: 3, label: 'Messages Sent', value: totalMessages.toString(),
-      change: '+100%', up: true, sub: 'sent notifications',
+      change: '', up: true, sub: 'notifications logged',
       Icon: RiMessageLine,
       iconBg: 'bg-indigo-50', iconColor: 'text-indigo-600',
     },
     {
       id: 4, label: 'Pending Notifications', value: pendingNotifications.toString(),
-      change: '0', up: false, sub: 'awaiting dispatch',
+      change: '', up: false, sub: 'awaiting dispatch',
       Icon: RiTimeLine,
       iconBg: 'bg-amber-50', iconColor: 'text-amber-600',
     },
@@ -139,40 +140,53 @@ const Dashboard = () => {
     }));
   }, [appointments]);
 
+  // Bookings per day for the next two weeks (active vs cancelled).
   const patientTrend = useMemo(() => {
-    return [
-      { month: 'Jul', admitted: patients.length, discharged: Math.max(0, patients.length - 1) }
-    ];
-  }, [patients]);
+    const start = new Date(now);
+    return Array.from({ length: 14 }, (_, i) => {
+      const day = localDateString(addDays(start, i));
+      const onDay = appointments.filter(a => a.appointment_time?.slice(0, 10) === day);
+      return {
+        month: formatDate(day, { day: 'numeric', month: 'short' }),
+        admitted: onDay.filter(a => a.status !== 'Cancelled').length,
+        discharged: onDay.filter(a => a.status === 'Cancelled').length,
+      };
+    });
+  }, [appointments, now]);
 
   const upcomingAppts = useMemo(() => {
-    return appointments.slice(0, 5).map(apt => ({
-      id: apt.id,
-      patient: apt.patient?.name || 'Local Caller',
-      doctor: apt.doctor?.name || 'General Practitioner',
-      dept: apt.doctor?.department || 'General',
-      time: apt.appointment_time ? formatTime(apt.appointment_time) : '10:00 AM',
-      status: apt.status || 'Scheduled',
-      avatar: apt.patient?.name ? apt.patient.name.split(' ').map(n => n[0]).join('').toUpperCase() : 'LC'
+    return appointments
+      .filter(apt => ACTIVE_STATUSES.includes(apt.status) && new Date(apt.appointment_time).getTime() >= now)
+      .sort((a, b) => a.appointment_time.localeCompare(b.appointment_time))
+      .slice(0, 5)
+      .map(apt => ({
+        id: apt.id,
+        patient: apt.patient?.name || 'Unknown patient',
+        doctor: apt.doctor?.name || 'Unassigned',
+        dept: apt.doctor?.department || 'General',
+        time: `${apt.appointment_time.slice(0, 10) === today ? 'Today' : formatDate(apt.appointment_time, { day: 'numeric', month: 'short' })} ${formatTime(apt.appointment_time)}`,
+        status: apt.status,
+        avatar: initialsOf(apt.patient?.name),
+      }));
+  }, [appointments, now, today]);
+
+  // Most recently created bookings (highest IDs first).
+  const recentActivities = useMemo(() => {
+    return [...appointments].sort((a, b) => b.id - a.id).slice(0, 5).map(a => ({
+      id: a.id,
+      text: `${a.patient?.name || 'A patient'} → ${a.doctor?.name || 'doctor'} (${a.status})`,
+      time: formatDate(a.appointment_time) + ' · ' + formatTime(a.appointment_time),
+      Icon: a.status === 'Cancelled' ? RiTimeLine : RiUserAddLine,
+      color: a.status === 'Cancelled' ? 'text-red-600' : 'text-blue-600',
+      bg: a.status === 'Cancelled' ? 'bg-red-50' : 'bg-blue-50',
     }));
   }, [appointments]);
-
-  const recentActivities = useMemo(() => {
-    return patients.slice(0, 5).map(p => ({
-      id: p.id,
-      text: `New patient ${p.name} registered`,
-      time: 'Just now',
-      Icon: RiUserAddLine,
-      color: 'text-blue-600',
-      bg: 'bg-blue-50'
-    }));
-  }, [patients]);
 
   const QUICK_ACTIONS = [
     { label: 'Register Patient',  Icon: RiUserAddLine,    onClick: () => navigate(ROUTES.PATIENTS),      color: 'text-blue-600 bg-blue-50 border-blue-100 hover:bg-blue-100/70' },
     { label: 'Book Appointment',  Icon: RiCalendarLine,   onClick: () => navigate(ROUTES.APPOINTMENTS),  color: 'text-emerald-600 bg-emerald-50 border-emerald-100 hover:bg-emerald-100/70' },
     { label: 'AI Notification',   Icon: RiMessageLine,    onClick: () => navigate(ROUTES.AI_NOTIFICATIONS), color: 'text-indigo-600 bg-indigo-50 border-indigo-100 hover:bg-indigo-100/70' },
-    { label: 'Export Report',     Icon: RiDownloadLine,   onClick: () => {},                             color: 'text-slate-600 bg-slate-50 border-slate-200 hover:bg-slate-100' },
+    { label: 'Export CSV',        Icon: RiDownloadLine,   onClick: () => downloadAppointmentsCsv(appointments), color: 'text-slate-600 bg-slate-50 border-slate-200 hover:bg-slate-100' },
     { label: 'View Analytics',    Icon: RiPulseLine,      onClick: () => navigate(ROUTES.ANALYTICS),     color: 'text-amber-600 bg-amber-50 border-amber-100 hover:bg-amber-100/70' },
     { label: 'System Settings',   Icon: RiFileListLine,   onClick: () => navigate(ROUTES.SETTINGS),      color: 'text-teal-600 bg-teal-50 border-teal-100 hover:bg-teal-100/70' },
   ];
@@ -182,9 +196,9 @@ const Dashboard = () => {
       
       {/* Title */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Dashboard</h1>
+        <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">Dashboard <LiveBadge /></h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Welcome back — system-wide clinical metrics overview and active workflows.
+          Live hospital overview — updates instantly as patients, doctors and staff make changes.
         </p>
       </div>
 
@@ -216,8 +230,8 @@ const Dashboard = () => {
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h3 className="text-slate-800 font-semibold text-sm">Weekly Admissions Trend</h3>
-              <p className="text-slate-400 text-xs mt-0.5">Registered and discharged patient records</p>
+              <h3 className="text-slate-800 font-semibold text-sm">Bookings — Next 14 Days</h3>
+              <p className="text-slate-400 text-xs mt-0.5">Active and cancelled appointments per day</p>
             </div>
           </div>
           <ResponsiveContainer width="100%" height={240}>
@@ -237,8 +251,8 @@ const Dashboard = () => {
               <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '12px' }} />
               <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-              <Area type="monotone" dataKey="admitted" name="Admissions" stroke="#2563EB" strokeWidth={2} fillOpacity={1} fill="url(#colorAdmitted)" />
-              <Area type="monotone" dataKey="discharged" name="Discharges" stroke="#059669" strokeWidth={2} fillOpacity={1} fill="url(#colorDischarged)" />
+              <Area type="monotone" dataKey="admitted" name="Booked" stroke="#2563EB" strokeWidth={2} fillOpacity={1} fill="url(#colorAdmitted)" />
+              <Area type="monotone" dataKey="discharged" name="Cancelled" stroke="#DC2626" strokeWidth={2} fillOpacity={1} fill="url(#colorDischarged)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
