@@ -13,8 +13,8 @@ def get_patient(db: Session, patient_id: int):
     return db.query(Patient).filter(Patient.id == patient_id).first()
 
 
-def get_patients(db: Session, skip: int = 0, limit: int = 100):
-    return db.query(Patient).offset(skip).limit(limit).all()
+def get_patients(db: Session, skip: int = 0, limit: int = 500):
+    return db.query(Patient).order_by(Patient.id.desc()).offset(skip).limit(limit).all()
 
 
 def create_patient(db: Session, patient: PatientCreate):

@@ -16,9 +16,9 @@ def get_doctor(db: Session, doctor_id: int):
     return db.query(Doctor).filter(Doctor.id == doctor_id).first()
 
 
-def get_doctors(db: Session, skip: int = 0, limit: int = 100):
+def get_doctors(db: Session, skip: int = 0, limit: int = 500):
     """Fetch a paginated list of doctors."""
-    return db.query(Doctor).offset(skip).limit(limit).all()
+    return db.query(Doctor).order_by(Doctor.id).offset(skip).limit(limit).all()
 
 
 def create_doctor(db: Session, doctor: DoctorCreate):
