@@ -25,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import Base, engine, get_db
-from app.routers import appointment, auth, booking, doctor, patient, portal
+from app.routers import appointment, auth, booking, doctor, events, patient, portal
 from app.routers import notification as notification_router
 from app.websocket import manager
 
@@ -33,6 +33,7 @@ from app.websocket import manager
 from app.models import account as account_model        # noqa: F401
 from app.models import appointment as appt_model        # noqa: F401
 from app.models import doctor as doctor_model           # noqa: F401
+from app.models import live_event as live_event_model   # noqa: F401
 from app.models import notification as notif_model      # noqa: F401
 from app.models import patient as patient_model         # noqa: F401
 from app.models import staff_session as session_model   # noqa: F401
@@ -76,6 +77,7 @@ app.add_middleware(
 # ── Routes ───────────────────────────────────────────────────────────
 app.include_router(auth.router, prefix="/api")
 app.include_router(portal.router, prefix="/api")
+app.include_router(events.router, prefix="/api")
 staff_access = [Depends(auth.require_staff)]
 app.include_router(doctor.router,              prefix="/api", dependencies=staff_access)
 app.include_router(patient.router,             prefix="/api", dependencies=staff_access)

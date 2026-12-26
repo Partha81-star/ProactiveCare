@@ -156,3 +156,28 @@ def test_realtime_events_are_authenticated_and_filtered(client, staff):
         assert owner_ws.receive_json()['type'] == 'appointment.created'
         anonymous = other_ws.receive_json()
         assert anonymous == {'type': 'slots.changed', 'doctor_id': 1, 'date': day()}
+
+
+def test_polling_feed_matches_the_websocket_view(client, staff):
+    assert client.get('/api/events').status_code == 401
+    owner, _ = register(client)
+    other, _ = register(client, email='ravi@example.com', name='Ravi Kumar', phone='+919811111111')
+    cursors = {}
+    for name, headers in [('staff', staff), ('owner', owner), ('other', other)]:
+        first = client.get('/api/events', headers=headers).json()
+        assert first['events'] == []
+        cursors[name] = first['cursor']
+    assert book(client, owner).status_code == 200
+
+    def since(name, headers):
+        data = client.get(f'/api/events?after={cursors[name]}', headers=headers).json()
+        return data['events']
+
+    [staff_event] = since('staff', staff)
+    assert staff_event['type'] == 'appointment.created' and staff_event['patient_name'] == 'Asha Shah'
+    [owner_event] = since('owner', owner)
+    assert owner_event['type'] == 'appointment.created'
+    assert since('other', other) == [{'type': 'slots.changed', 'doctor_id': 1, 'date': day()}]
+    # A cursor from a reset database starts over instead of replaying or failing.
+    reset = client.get('/api/events?after=999999', headers=staff).json()
+    assert reset['events'] == [] and reset['cursor'] < 999999
