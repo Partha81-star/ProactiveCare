@@ -46,5 +46,16 @@ export const ROUTES = {
   NOTIFICATIONS: '/notifications',
   ANALYTICS: '/analytics',
   SETTINGS: '/settings',
+  REGISTER: '/register',
+  PATIENT_PORTAL: '/patient',
+  MY_SCHEDULE: '/my-schedule',
 };
+
+// Roles allowed into the staff workspace (doctors also get "My Schedule").
+export const STAFF_ROLES = ['admin', 'doctor', 'nurse', 'receptionist'];
+
+/** Landing page for a signed-in role. */
+export const homeFor = (role) => (
+  role === 'patient' ? ROUTES.PATIENT_PORTAL : role === 'doctor' ? ROUTES.MY_SCHEDULE : ROUTES.DASHBOARD
+);
 
